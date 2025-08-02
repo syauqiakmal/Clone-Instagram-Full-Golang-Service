@@ -1,0 +1,167 @@
+networks:
+  app-network:
+    driver: bridge
+
+services:
+  postgres:
+    image: postgres:17.5
+    container_name: postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 15032003
+      POSTGRES_DB: final_botcamp_backend
+    ports:
+      - "5432:5432"
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:latest
+    container_name: redis-service
+    ports:
+      - "6379:6379"
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:4.1.2-management
+    container_name: rabbitmp
+    ports:
+      - "5672:5672"     # AMQP protocol
+      - "15672:15672"   # Management UI
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 5
+
+  core-service:
+    build: ./core-service
+    container_name: core-service
+    ports:
+      - "8080:8080"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: 15032003
+      DB_NAME: final_botcamp_backend
+      DB_SSLMODE: disable
+      REDIS_HOST: redis:6379
+      REDIS_PASSWORD:
+      REDIS_DB: "0"
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      JWT_SECRET: your-very-secure-jwt-secret-key-change-this-in-production
+      PORT: 8080
+      FOLLOW_UNFOLLOW_URL: http://follow-unfollow-service:8081
+      POST_URL: http://post-like-comment-service:8082
+      TIMELINE_URL: http://timeline-service:8083
+    networks:
+      - app-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  follow-unfollow-service:
+    build: ./follow-unfollow-service
+    container_name: follow-unfollow-service
+    ports:
+      - "8081:8081"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: 15032003
+      DB_NAME: final_botcamp_backend
+      DB_SSLMODE: disable
+      REDIS_HOST: redis:6379
+      REDIS_PASSWORD:
+      REDIS_DB: "0"
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      JWT_SECRET: your-very-secure-jwt-secret-key-change-this-in-production
+      PORT: 8081
+    networks:
+      - app-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+  post-like-comment-service:
+    build: ./post-like-comment-service
+    container_name: post-like-comment-service
+    ports:
+      - "8082:8082"
+    volumes:
+      - ./post-like-comment-service/uploads:/app/uploads
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: 15032003
+      DB_NAME: final_botcamp_backend
+      DB_SSLMODE: disable
+      REDIS_HOST: redis:6379
+      REDIS_PASSWORD:
+      REDIS_DB: "0"
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      JWT_SECRET: your-very-secure-jwt-secret-key-change-this-in-production
+      PORT: 8082
+    networks:
+      - app-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  timeline-service:
+    build: ./timeline-service
+    container_name: timeline-service
+    ports:
+      - "8083:8083"
+    volumes:
+      - ./post-like-comment-service/uploads:/app/uploads
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: 15032003
+      DB_NAME: final_botcamp_backend
+      DB_SSLMODE: disable
+      REDIS_HOST: redis:6379
+      REDIS_PASSWORD:
+      REDIS_DB: "0"
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      JWT_SECRET: your-very-secure-jwt-secret-key-change-this-in-production
+      PORT: 8083
+      POST_URL: http://post-like-comment-service:8082
+    networks:
+      - app-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
